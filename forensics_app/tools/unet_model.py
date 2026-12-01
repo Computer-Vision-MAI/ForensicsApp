@@ -44,6 +44,8 @@ from .tray_dataset import (
     DEFAULT_VAL_FRACTION,
     LoadedSplit,
     Task,
+    find_dataset_root,
+    is_dataset_root,
     load_split,
     make_task,
     read_class_names,
@@ -204,6 +206,19 @@ class UnetPassport:
 
     def split(self, name: str) -> dict[str, Any]:
         return self.data.get("evaluation", {}).get(name, {})
+
+    @property
+    def dataset_root(self) -> Path | None:
+        """The TrayDataset folder on this machine.
+
+        The passport records the absolute path used at training time, which is only valid
+        on the machine that trained the model. Use it when it still exists; otherwise fall
+        back to the local copy (data/TrayDataset or next to the repository).
+        """
+        stored = self.data.get("dataset", {}).get("root")
+        if stored and is_dataset_root(Path(stored)):
+            return Path(stored)
+        return find_dataset_root()
 
     @property
     def label(self) -> str:
@@ -580,7 +595,10 @@ def evaluate_passport(passport: UnetPassport, split_name: str, root: Path | None
                       cancelled: Callable[[], bool] | None = None, device: str | None = None,
                       ) -> tuple[SplitEvaluation, LoadedSplit, Prediction]:
     """Re-run a saved model on its validation split (same seed) or on the test split."""
-    root = Path(root or passport.data["dataset"]["root"])
+    root = root or passport.dataset_root
+    if root is None or not is_dataset_root(Path(root)):
+        raise FileNotFoundError("TrayDataset not found: put it in data/TrayDataset.")
+    root = Path(root)
     task = passport.task
     threshold = passport.threshold if threshold is None else threshold
     if split_name == "test":

@@ -356,7 +356,7 @@ def segment(passport: um.UnetPassport, image: Image.Image, image_path: Path | No
     else:
         mask, confidence, small = segment_fn(rgb)
     seconds = time.perf_counter() - started
-    root = Path(passport.data.get("dataset", {}).get("root", "")) or None
+    root = passport.dataset_root
     mask_path = find_mask_for(image_path, root)
     gt = None
     if mask_path is not None:
@@ -421,8 +421,8 @@ def segment(passport: um.UnetPassport, image: Image.Image, image_path: Path | No
 
 
 def validation_names(passport: um.UnetPassport) -> set[str]:
-    root = Path(passport.data.get("dataset", {}).get("root", ""))
-    pairs = split_pairs(root, "train") if is_dataset_root(root) else []
+    root = passport.dataset_root
+    pairs = split_pairs(root, "train") if root is not None else []
     if not pairs:
         return set()
     dataset = passport.data.get("dataset", {})
@@ -446,8 +446,8 @@ class UnetSegmentTool(ForensicsTool):
     def run(self, parent: tk.Misc, document: ImageDocument) -> ToolResult | None:
         um.require_torch()
         models = _models_or_raise()
-        root = Path(models[0].data.get("dataset", {}).get("root", "")) if models else None
-        test_names = [p.name for p, _ in split_pairs(root, "test")] if root and is_dataset_root(root) else []
+        root = models[0].dataset_root if models else None
+        test_names = [p.name for p, _ in split_pairs(root, "test")] if root is not None else []
         sources: list[tuple[str, str]] = []
         if document.current is not None:
             sources.append((f"Working image ({document.path.name if document.path else 'unsaved'})", "working"))
@@ -464,7 +464,7 @@ class UnetSegmentTool(ForensicsTool):
             return None
         passport = models[values["model"]]
         settings = SegmentSettings(passport, sources[values["source"]][1], values["threshold"], values["output"])
-        dataset_root = Path(passport.data.get("dataset", {}).get("root", ""))
+        dataset_root = passport.dataset_root
 
         def task(report, cancelled):
             report(0, 2, f"Loading {passport.name}…")
@@ -474,8 +474,8 @@ class UnetSegmentTool(ForensicsTool):
                 image, path = document.current, document.path
             else:
                 if settings.source == "random_val":
-                    if not val_names:
-                        raise FileNotFoundError(f"TrayDataset not found at {dataset_root}.")
+                    if dataset_root is None or not val_names:
+                        raise FileNotFoundError("TrayDataset not found: put it in data/TrayDataset.")
                     path = dataset_root / "XTrain" / random.Random(settings.seed).choice(sorted(val_names))
                 else:
                     path = dataset_root / "XTest" / settings.source
