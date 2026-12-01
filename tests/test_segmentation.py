@@ -198,6 +198,15 @@ class UnetPassportAndToolTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_dataset_root_falls_back_when_trained_on_another_machine(self) -> None:
+        passport = um.UnetPassport(self.models / "x", {"dataset": {"root": "/Users/someone/TrayDataset"}})
+        with patch.object(um, "find_dataset_root", return_value=self.root):
+            self.assertEqual(passport.dataset_root, self.root)
+        with patch.object(um, "find_dataset_root", return_value=None):
+            self.assertIsNone(passport.dataset_root)
+        self.assertEqual(um.UnetPassport(self.models / "y", {"dataset": {"root": str(self.root)}}).dataset_root,
+                         self.root)
+
     def test_passport_round_trip_and_listing(self) -> None:
         self.assertTrue(self.binary.binary)
         self.assertEqual(self.binary.size, (16, 24))
